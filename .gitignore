@@ -1,0 +1,4 @@
+bazel-*
+.bazelrc.ferris
+.ferris-cli/
+MODULE.bazel.lock

@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      slow:
+        description: Run //:slow_step on leg alpha to observe live pending status and polling
+        type: boolean
+        default: false
+      fail_leg:
+        description: Trigger //:real_fail on a specific matrix leg
+        type: choice
+        default: none
+        options:
+          - none
+          - alpha
+          - beta
+
+jobs:
+  build:
+    name: build-${{ matrix.leg }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        leg:
+          - alpha
+          - beta
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup FerrisBuild
+        uses: ./.github/actions/ferris-setup
+        with:
+          tenant: gh-ferris-ci-rehearsal
+          bes: "true"
+          remote-cache: "true"
+          remote-downloader: "false"
+          job-name: build-${{ matrix.leg }}
+          workspace: ferris-ci-rehearsal
+          version: v4.0.1
+
+      - name: Build app (and optional slow step on alpha)
+        run: |
+          if [[ "${{ matrix.leg }}" == "alpha" && ( "${{ inputs.slow }}" == "true" || -f .rehearsal-slow ) ]]; then
+            bazel build //:app //:slow_step
+          else
+            bazel build //:app
+          fi
+
+      - name: Test app (alpha multi-invocation)
+        if: matrix.leg == 'alpha'
+        run: bazel test //:app_test
+
+      - name: Verify expected failure probe (alpha)
+        if: matrix.leg == 'alpha'
+        run: |
+          if bazel build --build_metadata=FERRIS_PROBE=expect_failures //:expected_fail; then
+            echo "ERROR: //:expected_fail unexpectedly succeeded" >&2
+            exit 1
+          fi
+
+      - name: Trigger intentional real failure when requested
+        if: inputs.fail_leg == matrix.leg || (matrix.leg == 'alpha' && hashFiles('.rehearsal-fail-alpha') != '') || (matrix.leg == 'beta' && hashFiles('.rehearsal-fail-beta') != '')
+        run: bazel build //:real_fail
+
+  graph:
+    name: graph
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup FerrisBuild CLI (BES disabled)
+        id: ferris
+        uses: ./.github/actions/ferris-setup
+        with:
+          tenant: gh-ferris-ci-rehearsal
+          bes: "false"
+          remote-cache: "true"
+          graph: "false"
+          version: v4.0.1
+
+      - name: Publish dependency graph snapshot
+        run: |
+          "${{ steps.ferris.outputs.ferris-cli }}" graph publish \
+            --api-url https://app.ferris.build \
+            --tenant gh-ferris-ci-rehearsal \
+            --dir . \
+            --workspace ferris-ci-rehearsal \
+            --github-oidc \
+            --audience https://app.ferris.build

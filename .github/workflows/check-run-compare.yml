@@ -1,0 +1,31 @@
+name: Check Run Comparison
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  check-run-details-url:
+    name: check-run-details-url
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Create Check Run with details_url
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          details_url="https://app.ferris.build/builds?tenant=gh-ferris-ci-rehearsal&commit=${HEAD_SHA}"
+          gh api \
+            --method POST \
+            "repos/${GITHUB_REPOSITORY}/check-runs" \
+            -f name="ferris-check-run-comparison" \
+            -f head_sha="${HEAD_SHA}" \
+            -f status="completed" \
+            -f conclusion="success" \
+            -f details_url="${details_url}" \
+            -f "output[title]=Check Run details_url comparison" \
+            -f "output[summary]=Isolated comparison check run using GITHUB_TOKEN and details_url -> ${details_url}"

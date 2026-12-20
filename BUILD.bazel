@@ -1,0 +1,55 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+genrule(
+    name = "leaf",
+    outs = ["leaf.txt"],
+    cmd = "printf 'leaf-ok\\n' > $@",
+)
+
+genrule(
+    name = "mid",
+    srcs = [":leaf"],
+    outs = ["mid.txt"],
+    cmd = "cat $(location :leaf) > $@ && printf 'mid-ok\\n' >> $@",
+)
+
+genrule(
+    name = "app",
+    srcs = [":mid"],
+    outs = ["app.txt"],
+    cmd = "cat $(location :mid) > $@ && printf 'app-ok\\n' >> $@",
+)
+
+sh_test(
+    name = "app_test",
+    srcs = ["app_test.sh"],
+    data = [":app"],
+    args = ["$(location :app)"],
+)
+
+genrule(
+    name = "slow_step",
+    srcs = [":mid"],
+    outs = ["slow_step.txt"],
+    cmd = "sleep 25 && cat $(location :mid) > $@ && printf 'slow-ok\\n' >> $@",
+    tags = [
+        "manual",
+        "no-cache",
+    ],
+)
+
+genrule(
+    name = "expected_fail",
+    srcs = [":leaf"],
+    outs = ["expected_fail.txt"],
+    cmd = "echo 'intentional expected failure probe' >&2 && exit 1",
+    tags = ["manual"],
+)
+
+genrule(
+    name = "real_fail",
+    srcs = [":mid"],
+    outs = ["real_fail.txt"],
+    cmd = "echo 'intentional real failure for rehearsal verification' >&2 && exit 1",
+    tags = ["manual"],
+)
