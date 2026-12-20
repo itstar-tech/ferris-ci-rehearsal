@@ -14,3 +14,5 @@ live build graph overlays before publishing a release.
   `--build_metadata=FERRIS_PROBE=expect_failures`.
 - `//:real_fail` (`manual`): intentional failure triggered via workflow input or
   branch marker to verify failure status reporting and matrix isolation.
+
+Rehearsal PR test run (slow alpha + failing beta).
